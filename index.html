@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>跨境仓配合规速查器</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0b0b17;color:#ddd;padding:20px;min-height:100vh}
+.container{max-width:600px;margin:0 auto}
+h1{font-size:18px;color:#fff;margin-bottom:2px}
+.sub{color:#555;font-size:12px;margin-bottom:20px}
+.card{background:#121220;border:1px solid #1e1e30;border-radius:10px;padding:16px;margin-bottom:12px}
+.card h2{font-size:14px;color:#fff;margin-bottom:12px}
+.grp{margin-bottom:12px}
+.grp label{display:block;font-size:12px;color:#777;margin-bottom:4px}
+select{width:100%;padding:8px 12px;background:#0b0b17;border:1px solid #28283a;border-radius:6px;color:#ddd;font-size:13px;outline:none}
+select:focus{border-color:#3adf90}
+.btn{width:100%;padding:10px;background:#3adf90;color:#0b0b17;border:none;border-radius:6px;font-size:14px;font-weight:600;cursor:pointer;margin-top:4px}
+.btn:hover{background:#2fc880}
+#out{display:none;margin-top:12px}
+#out.show{display:block}
+.sec{margin:12px 0 6px;font-size:12px;font-weight:600}
+.sec.r{color:#e55555}
+.sec.y{color:#eebb33}
+.sec.g{color:#3adf90}
+.sec.b{color:#5599ff}
+.i{padding:8px 12px;margin:4px 0;background:#0b0b17;border-radius:6px;font-size:12px;line-height:1.5;border-left:3px solid #2a2a3a}
+.i.r{border-left-color:#e55555}
+.i.y{border-left-color:#eebb33}
+.i.g{border-left-color:#3adf90}
+.i.b{border-left-color:#5599ff}
+.note{font-size:11px;color:#555;margin-top:12px;padding-top:8px;border-top:1px solid #1e1e30}
+.cp{cursor:pointer;color:#3adf90;font-size:12px;margin-top:8px;display:inline-block}
+.stats{display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.stats div{flex:1;min-width:60px;background:#0b0b17;border-radius:6px;padding:8px;text-align:center;font-size:11px}
+.stats div b{display:block;font-size:18px;margin-bottom:2px}
+.stats .red b{color:#e55555}
+.stats .yel b{color:#eebb33}
+.stats .grn b{color:#3adf90}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>📋 跨境仓配合规速查器</h1>
+<div class="sub">选品类+目的地+发货模式 → 自动出合规checklist</div>
+<div class="card">
+  <div class="grp">
+    <label>📦 品类</label>
+    <select id="cat">
+      <option value="">— 选品类 —</option>
+      <option value="a">📱 3C/电子产品</option>
+      <option value="b">🐕 宠物用品</option>
+      <option value="c">👕 纺织服装</option>
+      <option value="d">🔌 小家电</option>
+      <option value="e">🧸 玩具/儿童用品</option>
+      <option value="f">💄 美妆护肤品</option>
+      <option value="g">🥫 食品接触类</option>
+      <option value="h">🪵 木/竹制品</option>
+      <option value="i">💊 保健品</option>
+      <option value="j">🚗 汽配</option>
+      <option value="k">📦 普货</option>
+    </select>
+  </div>
+  <div class="grp">
+    <label>🌍 目的地</label>
+    <select id="dest">
+      <option value="">— 选目的地 —</option>
+      <option value="us">🇺🇸 美国</option>
+      <option value="eu">🇪🇺 欧盟</option>
+      <option value="uk">🇬🇧 英国</option>
+      <option value="jp">🇯🇵 日本</option>
+      <option value="au">🇦🇺 澳大利亚</option>
+    </select>
+  </div>
+  <div class="grp">
+    <label>🚚 发货模式</label>
+    <select id="mode">
+      <option value="fba">Amazon FBA</option>
+      <option value="fbm">自发货/小包直邮</option>
+      <option value="ow">第三方海外仓</option>
+      <option value="lcl">货代集运</option>
+    </select>
+  </div>
+  <button class="btn" onclick="generate()">▶ 生成合规清单</button>
+</div>
+<div id="out"></div>
+<div class="card" style="text-align:center;color:#444;font-size:11px;padding:12px">
+⚠️ 本工具为仓配信息参考，最终以海关/平台规定为准
+</div>
+</div>
+
+<script>
+// 模式名称映射
+const MODE_NAME = {fba:'Amazon FBA', fbm:'自发货/小包直邮', ow:'第三方海外仓', lcl:'货代集运'};
+
+// 目的地信息
+const DEST_INFO = {
+  us:{n:'美国', x:'Real IOR要求；关税25%+附加费'},
+  eu:{n:'欧盟', x:'需EC REP责任人；GPSR法规生效'},
+  uk:{n:'英国', x:'需UK REP责任人；UKCA标志'},
+  jp:{n:'日本', x:'药品机具法严格；食品需备案'},
+  au:{n:'澳大利亚', x:'生物安全严格；木制品需熏蒸'}
+};
+
+// 品类名称
+const CAT_NAME = {
+  a:'3C/电子产品', b:'宠物用品', c:'纺织服装', d:'小家电',
+  e:'玩具', f:'美妆护肤品', g:'食品接触类', h:'木/竹制品',
+  i:'保健品', j:'汽配', k:'普货'
+};
+
+function generate() {
+  var cat = document.getElementById('cat').value;
+  var dest = document.getElementById('dest').value;
+  var mode = document.getElementById('mode').value;
+  
+  if (!cat || !dest) {
+    document.getElementById('out').innerHTML = '<div class="card" style="color:#e55555">请选择品类和目的地</div>';
+    document.getElementById('out').classList.add('show');
+    return;
+  }
+  
+  var reds = [], yels = [], grns = [], blues = [];
+  
+  // === 通用项 ===
+  grns.push('产品英文名称/描述/HS编码确认');
+  grns.push('产品说明书（目的地语言）');
+  grns.push('原产地标签（Made in China）');
+  grns.push('生产商/出口商信息');
+  
+  yels.push('确认品类是否在目的国进口限制清单中');
+  yels.push('确认是否有品牌/知识产权风险');
+  
+  // === 目的地专项 ===
+  if (dest === 'us') {
+    reds.push('FDA合规（食品/化妆品/医疗/电子相关品类涉及）');
+    reds.push('FCC认证（带无线/蓝牙/WiFi功能产品）');
+    reds.push('UL/ETL安全认证（小家电/电子产品）');
+    reds.push('CPSIA/ASTM F963（儿童产品/玩具）');
+    reds.push('EPA/TSCA（化学品/木制品/部分家居品）');
+    reds.push('DOT/SAE（汽车配件安全件）');
+    reds.push('Lacey Act申报（木/竹/植物制品）');
+    reds.push('加州Prop 65合规（含铅/邻苯等化学品）');
+  } else if (dest === 'eu') {
+    reds.push('CE认证（适用品类需加贴CE标志）');
+    reds.push('EC REP（欧盟境内责任人信息）');
+    reds.push('REACH + RoHS 合规声明');
+    reds.push('WEEE注册（电子产品）');
+    reds.push('EN 71（玩具安全标准）');
+    reds.push('EUDR（木制品零毁林法规）');
+    reds.push('食品接触材料1935/2004法规');
+    reds.push('化妆品CPNP通报');
+  } else if (dest === 'uk') {
+    reds.push('UKCA标志（替代CE，部分品类仍互认）');
+    reds.push('UK REP（英国境内责任人）');
+    reds.push('UK REACH 合规');
+  } else if (dest === 'jp') {
+    reds.push('PSE认证（电气用品）');
+    reds.push('药品机具法合规（化妆品/医疗器械）');
+    reds.push('食品卫生法（食品接触类/保健品）');
+  } else if (dest === 'au') {
+    reds.push('生物安全进口条件确认');
+    reds.push('木制品需熏蒸/热处理证明');
+    reds.push('RCM认证（电子产品）');
+  }
+  
+  // === 品类专项 ===
+  if (cat === 'a') {
+    reds.push('UN38.3检测报告（含锂电池产品）+ MSDS');
+    reds.push('无线/蓝牙产品需目的国频段认证');
+    yels.push('RoHS合规声明（欧盟市场）');
+  } else if (cat === 'b') {
+    reds.push('FDA/EU食品接触材料认证（食盆类）');
+    yels.push('OEKO-TEX认证（纺织类宠物用品）');
+    yels.push('填充物材质成分标注');
+  } else if (cat === 'c') {
+    reds.push('CPSIA儿童产品检测（儿童服装）');
+    reds.push('阻燃性测试（儿童睡衣/欧盟市场）');
+    yels.push('纤维成分标签（按目的地标准格式）');
+    yels.push('洗护标签（目的地语言+符号）');
+  } else if (cat === 'd') {
+    reds.push('CE + LVD + EMC 认证（欧盟）');
+    reds.push('UL/ETL安全认证（美国）');
+    reds.push('PSE认证（日本）');
+    yels.push('插头类型需匹配目的国标准');
+    yels.push('产品铭牌（电压/功率/频率/型号）');
+  } else if (cat === 'e') {
+    reds.push('EN 71 玩具安全标准检测（欧盟）');
+    reds.push('CPSIA + ASTM F963 检测（美国）');
+    reds.push('邻苯二甲酸酯检测报告');
+    reds.push('小部件警告标识（3岁以下禁用）');
+    reds.push('含磁部件需磁通量检测');
+  } else if (cat === 'f') {
+    reds.push('CPNP通报（欧盟）');
+    reds.push('FDA化妆品工厂注册（美国MoCRA）');
+    reds.push('INCI成分表（标准格式）');
+    yels.push('生产日期+保质期标注');
+    yels.push('责任人/进口商信息');
+  } else if (cat === 'g') {
+    reds.push('FDA 21 CFR 食品接触材料合规（美国）');
+    reds.push('EU 1935/2004 + 迁移测试（欧盟）');
+    reds.push('铅镉溶出量检测报告（陶瓷/玻璃）');
+  } else if (cat === 'h') {
+    reds.push('IPPC熏蒸/热处理标识（实木包装或产品）');
+    reds.push('EUDR零毁林合规（欧盟）');
+    reds.push('Lacey Act申报（美国）');
+    reds.push('甲醛释放量检测报告');
+  } else if (cat === 'i') {
+    reds.push('FDA Dietary Supplement 合规（美国）');
+    reds.push('EFSA评估（欧盟）');
+    reds.push('日本厚生省许可');
+    reds.push('成分清单+营养标签（目的地格式）');
+    reds.push('生产GMP认证');
+  } else if (cat === 'j') {
+    reds.push('DOT/SAE认证（美国安全件）');
+    reds.push('E-mark认证（欧盟）');
+    reds.push('EMC认证（含电子元件）');
+    yels.push('含油/液体产品需危险品运输申报');
+  }
+  
+  // === 发货模式专项（核心区别在这里）===
+  if (mode === 'fba') {
+    reds.push('FNSKU标签：每件商品独立粘贴，不可用UPC替代');
+    reds.push('FBA包装标准：外箱不超过50磅/单件不超过25磅');
+    reds.push('FBA预处理：气泡膜+封箱胶带+外箱标签（2026年起Amazon不再提供预处理服务）');
+    reds.push('低量库存费：库存天数<30天且慢周转SKU会触发附加费');
+    yels.push('FBA配送费估算：小件$3.5-4.5 / 中件$5-6');
+    yels.push('FBA仓储费：标准$0.5-1/立方英尺/月（旺季3倍）');
+    blues.push('Amazon卖家后台 → 库存 → FBA货件 → 预处理要求');
+  } else if (mode === 'fbm') {
+    reds.push('有效追踪率：需≥95%（Amazon平台考核红线）');
+    reds.push('准时送达率：需≥97%');
+    reds.push('自发货退货政策：需提供目的地国家退货地址');
+    reds.push('小包直邮报关：发票+报关单，货值<800美元可走informal entry');
+    yels.push('丢件/破损风险自负（无FBA自动赔付）');
+    yels.push('配送时效承诺需与实际能力匹配（否则影响Account Health）');
+    blues.push('建议使用Amazon Buy Shipping服务可获得A-to-Z索赔保护');
+  } else if (mode === 'ow') {
+    reds.push('海外仓资质：WMS系统能力/仓储保险覆盖/团队规模');
+    reds.push('合同细节：操作费/仓储费/退货运费/增值服务费率确认');
+    reds.push('退货处理流程：退货入库→质检→重新上架→销毁的时效和费用');
+    reds.push('库存盘点机制：定期盘点方式和差异处理SOP');
+    yels.push('多仓布局：是否需要分散库存覆盖不同区域');
+    blues.push('建议先发小批量试单（50-100件），验证全流程再放量');
+  } else if (mode === 'lcl') {
+    reds.push('货代资质：NVOCC/FMC资质（美国航线强制）');
+    reds.push('报关单证：发票+箱单+HS编码+申报要素');
+    reds.push('混柜风险：不同品类混装需确认是否相互影响（气味/重量/安全）');
+    reds.push('拼柜周期：需等柜满才发，比整柜长3-7天');
+    yels.push('目的港费用确认：THC/DOC/ISPS等杂费由谁承担');
+    blues.push('AMS/ISF申报：美国航线强制，确认货代是否代做');
+  }
+
+  // === 构建输出HTML ===
+  var cn = CAT_NAME[cat];
+  var dn = DEST_INFO[dest].n;
+  var dx = DEST_INFO[dest].x;
+  var mn = MODE_NAME[mode];
+  
+  var h = '<div class="card">';
+  h += '<h2>' + cn + ' → ' + dn + '（' + mn + '）</h2>';
+  h += '<div style="font-size:11px;color:#eebb33;margin-bottom:8px">⚠️ ' + dx + '</div>';
+  h += '<div class="stats">';
+  h += '<div class="red"><b>' + reds.length + '</b>🔴必须</div>';
+  h += '<div class="yel"><b>' + yels.length + '</b>🟡注意</div>';
+  h += '<div class="grn"><b>' + grns.length + '</b>🟢常规</div>';
+  h += '</div>';
+  
+  if (reds.length > 0) {
+    h += '<div class="sec r">🔴 ' + mn + ' / 目的地强制要求</div>';
+    for (var i = 0; i < reds.length; i++) {
+      h += '<div class="i r">' + reds[i] + '</div>';
+    }
+  }
+  if (yels.length > 0) {
+    h += '<div class="sec y">🟡 注意事项</div>';
+    for (var i = 0; i < yels.length; i++) {
+      h += '<div class="i y">' + yels[i] + '</div>';
+    }
+  }
+  if (grns.length > 0) {
+    h += '<div class="sec g">🟢 通用要求</div>';
+    for (var i = 0; i < grns.length; i++) {
+      h += '<div class="i g">' + grns[i] + '</div>';
+    }
+  }
+  if (blues.length > 0) {
+    h += '<div class="sec b">💡 建议</div>';
+    for (var i = 0; i < blues.length; i++) {
+      h += '<div class="i b">' + blues[i] + '</div>';
+    }
+  }
+  
+  h += '<div class="note">⚠️ 最终以海关/平台/报关行确认为准</div>';
+  h += '</div>';
+  
+  document.getElementById('out').innerHTML = h;
+  document.getElementById('out').classList.add('show');
+  window.scrollTo({top: document.getElementById('out').offsetTop - 20, behavior: 'smooth'});
+}
+</script>
+</body>
+</html>
